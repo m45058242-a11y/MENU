@@ -1,0 +1,547 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#173d32">
+  <title>MENU — Every Restaurant. One Smart Menu.</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="navbar">
+  <a href="#" class="logo">
+    <span class="logo-icon">M</span>
+    <span>MENU</span>
+  </a>
+
+  <nav class="nav-links">
+    <a href="#how">How it works</a>
+    <a href="#features">Features</a>
+    <a href="#restaurants">Restaurants</a>
+  </nav>
+
+  <div class="nav-actions">
+    <button class="login-btn" onclick="openAuth('login')">Sign in</button>
+    <button class="register-btn" onclick="openAuth('register')">
+      Register restaurant
+    </button>
+  </div>
+
+  <button class="menu-toggle" onclick="toggleMenu()">☰</button>
+</header>
+
+<main>
+
+  <!-- PUBLIC LANDING PAGE -->
+
+  <section class="hero">
+    <div class="hero-content">
+      <span class="eyebrow">THE SMARTER WAY TO DINE</span>
+
+      <h1>
+        Every Restaurant.<br>
+        <span>One Smart Menu.</span>
+      </h1>
+
+      <p>
+        Discover restaurants, scan QR codes, explore digital menus
+        and order your favourite meals with ease.
+      </p>
+
+      <div class="hero-actions">
+        <button onclick="openAuth('register')" class="primary-btn">
+          Register your restaurant
+        </button>
+
+        <a href="#how" class="secondary-btn">
+          Discover how it works →
+        </a>
+      </div>
+
+      <div class="hero-note">
+        <span>✓</span> Simple ordering
+        <span>✓</span> Faster service
+        <span>✓</span> Smart management
+      </div>
+    </div>
+
+    <div class="hero-visual">
+      <div class="menu-card">
+        <div class="menu-card-top">
+          <span>MENU</span>
+          <span>✦ DIGITAL DINING</span>
+        </div>
+
+        <div class="food-image">🍽️</div>
+
+        <h3>Discover great food.</h3>
+        <p>Explore delicious meals from your favourite restaurants.</p>
+
+        <div class="food-items">
+          <span>🍔 Burgers</span>
+          <span>🍕 Pizza</span>
+          <span>🍗 Chicken</span>
+        </div>
+
+        <button class="demo-btn">Explore the menu</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="intro" id="how">
+    <span class="eyebrow">HOW MENU WORKS</span>
+    <h2>Dining made simple.</h2>
+    <p>Everything your restaurant needs in one platform.</p>
+
+    <div class="steps">
+      <article class="step">
+        <span>01</span>
+        <h3>Scan the QR code</h3>
+        <p>Customers scan the code placed on their restaurant table.</p>
+      </article>
+
+      <article class="step">
+        <span>02</span>
+        <h3>Choose your food</h3>
+        <p>Explore the digital menu and select their favourite meals.</p>
+      </article>
+
+      <article class="step">
+        <span>03</span>
+        <h3>Place your order</h3>
+        <p>The restaurant receives the order instantly.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <span class="eyebrow">BUILT FOR RESTAURANTS</span>
+    <h2>More than just a menu.</h2>
+
+    <div class="feature-grid">
+      <article>📱
+        <h3>Digital menus</h3>
+        <p>Display your food and prices online.</p>
+      </article>
+
+      <article>🔔
+        <h3>Live orders</h3>
+        <p>Receive customer orders in real time.</p>
+      </article>
+
+      <article>🍳
+        <h3>Kitchen screen</h3>
+        <p>Help kitchen staff manage incoming orders.</p>
+      </article>
+
+      <article>📊
+        <h3>Sales dashboard</h3>
+        <p>Monitor restaurant activity and sales.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="final-cta" id="restaurants">
+    <h2>Your restaurant deserves a smarter menu.</h2>
+    <p>Join MENU and bring your restaurant into the digital world.</p>
+    <button onclick="openAuth('register')" class="primary-btn">
+      Get started
+    </button>
+  </section>
+
+  <!-- RESTAURANT DASHBOARD -->
+
+  <section id="dashboard" class="dashboard" hidden>
+
+    <div class="dashboard-header">
+      <div>
+        <span class="eyebrow">RESTAURANT MANAGEMENT</span>
+        <h1>Welcome back!</h1>
+        <p id="dashboardRestaurantName">Your restaurant</p>
+      </div>
+
+      <button class="logout-btn" onclick="logout()">Sign out</button>
+    </div>
+
+    <!-- DASHBOARD HOME -->
+
+    <div id="dashboardHome">
+
+      <div class="dashboard-stats">
+        <article class="stat-card">
+          <span>📦</span>
+          <p>Orders today</p>
+          <h2 id="ordersCount">0</h2>
+        </article>
+
+        <article class="stat-card">
+          <span>💰</span>
+          <p>Today's sales</p>
+          <h2 id="salesTotal">GH₵0.00</h2>
+        </article>
+
+        <article class="stat-card">
+          <span>🍽️</span>
+          <p>Menu items</p>
+          <h2 id="menuCount">0</h2>
+        </article>
+
+        <article class="stat-card">
+          <span>🪑</span>
+          <p>Restaurant tables</p>
+          <h2 id="tablesCount">0</h2>
+        </article>
+      </div>
+
+      <div class="dashboard-section">
+        <h2>Manage your restaurant</h2>
+        <p>Everything you need to run your restaurant.</p>
+
+        <div class="dashboard-grid">
+
+          <button class="dashboard-card" id="menuManagementButton">
+            🍽️
+            <strong>Menu management</strong>
+            <small>Add meals, prices and food pictures.</small>
+          </button>
+
+          <button class="dashboard-card" type="button">
+            📦
+            <strong>Orders</strong>
+            <small>View and manage customer orders.</small>
+          </button>
+
+          <button
+            class="dashboard-card"
+            id="tablesManagementButton"
+            type="button"
+          >
+            🪑
+            <strong>Tables & QR codes</strong>
+            <small>Create tables and QR codes.</small>
+          </button>
+
+          <button class="dashboard-card" type="button">
+            👨‍🍳
+            <strong>Kitchen</strong>
+            <small>Manage food preparation.</small>
+          </button>
+
+          <button class="dashboard-card" type="button">
+            👥
+            <strong>Staff</strong>
+            <small>Manage your restaurant workers.</small>
+          </button>
+
+          <button class="dashboard-card" type="button">
+            📊
+            <strong>Sales & reports</strong>
+            <small>Monitor your restaurant performance.</small>
+          </button>
+
+          <button class="dashboard-card" type="button">
+            ⚙️
+            <strong>Settings</strong>
+            <small>Manage restaurant information.</small>
+          </button>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- MENU MANAGEMENT -->
+
+    <section id="menuManagement" hidden>
+
+      <div class="dashboard-header menu-page-header">
+        <div>
+          <span class="eyebrow">FOOD & DRINKS</span>
+          <h1>Menu Management</h1>
+          <p>Add and manage everything your restaurant serves.</p>
+        </div>
+
+        <button class="logout-btn" onclick="showDashboard()">
+          ← Dashboard
+        </button>
+      </div>
+
+      <div class="menu-management-actions">
+        <h2>Your food items</h2>
+
+        <button class="primary-btn" onclick="openFoodForm()">
+          + Add food item
+        </button>
+      </div>
+
+      <form id="foodForm" class="food-form" hidden>
+
+        <h2 id="foodFormTitle">Add a new food item</h2>
+
+        <label for="foodName">Food name</label>
+        <input
+          id="foodName"
+          type="text"
+          placeholder="Example: Jollof Rice"
+          required
+        >
+
+        <label for="foodCategory">Category</label>
+        <select id="foodCategory" required>
+          <option value="">Choose category</option>
+          <option value="Local dishes">Local dishes</option>
+          <option value="Rice dishes">Rice dishes</option>
+          <option value="Fast food">Fast food</option>
+          <option value="Drinks">Drinks</option>
+          <option value="Desserts">Desserts</option>
+          <option value="Other">Other</option>
+        </select>
+
+        <label for="foodPrice">Price (GH₵)</label>
+        <input
+          id="foodPrice"
+          type="number"
+          min="0.01"
+          step="0.01"
+          placeholder="Example: 50"
+          required
+        >
+
+        <label for="foodDescription">Description</label>
+        <textarea
+          id="foodDescription"
+          placeholder="Describe this food item"
+        ></textarea>
+
+        <div class="food-photo-section">
+          <h3>Food picture</h3>
+          <p>Take a new picture or choose one from your phone.</p>
+
+          <div class="food-photo-buttons">
+            <button
+              type="button"
+              class="primary-btn"
+              onclick="openFoodCamera()"
+            >
+              📷 Take Photo
+            </button>
+
+            <button
+              type="button"
+              class="logout-btn"
+              onclick="openFoodGallery()"
+            >
+              🖼️ Choose from Phone
+            </button>
+          </div>
+
+          <input
+            type="file"
+            id="foodCameraInput"
+            accept="image/*"
+            capture="environment"
+            hidden
+          >
+
+          <input
+            type="file"
+            id="foodGalleryInput"
+            accept="image/*"
+            hidden
+          >
+
+          <div id="foodPhotoPreviewContainer" hidden>
+            <img id="foodPhotoPreview" alt="Selected food preview">
+
+            <button
+              type="button"
+              class="logout-btn"
+              onclick="removeFoodPhoto()"
+            >
+              Remove picture
+            </button>
+          </div>
+        </div>
+
+        <div class="food-form-actions">
+          <button type="submit" class="primary-btn">
+            Save food item
+          </button>
+
+          <button
+            type="button"
+            class="logout-btn"
+            onclick="closeFoodForm()"
+          >
+            Cancel
+          </button>
+        </div>
+
+        <p id="foodMessage" role="status"></p>
+      </form>
+
+      <div id="foodList" class="food-list">
+        <p>Your food items will appear here.</p>
+      </div>
+
+    </section>
+
+    <!-- TABLES AND QR CODES -->
+
+    <section id="tablesManagement" hidden>
+
+      <div class="dashboard-header menu-page-header">
+        <div>
+          <span class="eyebrow">RESTAURANT SEATING</span>
+          <h1>Tables & QR Codes</h1>
+          <p>Create tables and give every table its own QR code.</p>
+        </div>
+
+        <button class="logout-btn" onclick="showDashboard()">
+          ← Dashboard
+        </button>
+      </div>
+
+      <div class="menu-management-actions">
+        <div>
+          <h2>Your restaurant tables</h2>
+          <p>Manage your tables and customer QR codes.</p>
+        </div>
+
+        <button
+          class="primary-btn"
+          type="button"
+          onclick="openTableForm()"
+        >
+          + Add table
+        </button>
+      </div>
+
+      <!-- ADD TABLE FORM -->
+
+      <form id="tableForm" class="food-form" hidden>
+
+        <h2 id="tableFormTitle">Add a restaurant table</h2>
+
+        <label for="tableName">Table name or number</label>
+
+        <input
+          id="tableName"
+          type="text"
+          placeholder="Example: Table 1"
+          required
+          maxlength="40"
+        >
+
+        <p class="form-hint">
+          Give each table a unique name or number.
+        </p>
+
+        <div class="food-form-actions">
+          <button type="submit" class="primary-btn">
+            Save table
+          </button>
+
+          <button
+            type="button"
+            class="logout-btn"
+            onclick="closeTableForm()"
+          >
+            Cancel
+          </button>
+        </div>
+
+        <p id="tableMessage" role="status"></p>
+
+      </form>
+
+      <!-- TABLE CARDS WITH QR CODES -->
+
+      <div id="tableList" class="table-list">
+        <p>Your restaurant tables will appear here.</p>
+      </div>
+
+    </section>
+
+  </section>
+
+</main>
+
+<!-- FOOTER -->
+
+<footer>
+  <a href="#" class="logo">
+    <span class="logo-icon">M</span>
+    MENU
+  </a>
+
+  <p>Every Restaurant. One Smart Menu.</p>
+  <small>© 2026 MENU. All rights reserved.</small>
+</footer>
+
+<!-- SIGN IN / REGISTER MODAL -->
+
+<div class="modal" id="authModal">
+  <div class="modal-box">
+
+    <button class="close-btn" onclick="closeAuth()">×</button>
+
+    <h2 id="authTitle">Register your restaurant</h2>
+    <p id="authDescription">Create your restaurant account.</p>
+
+    <form id="authForm">
+
+      <label for="restaurantName">Restaurant name</label>
+      <input
+        id="restaurantName"
+        type="text"
+        placeholder="Enter restaurant name"
+        required
+      >
+
+      <label for="ownerEmail">Email address</label>
+      <input
+        id="ownerEmail"
+        type="email"
+        placeholder="Enter email address"
+        required
+      >
+
+      <label for="ownerPassword">Password</label>
+      <input
+        id="ownerPassword"
+        type="password"
+        placeholder="Enter password"
+        minlength="6"
+        required
+      >
+
+      <button type="submit" class="primary-btn">
+        Continue
+      </button>
+
+      <p id="authMessage" role="status"></p>
+
+    </form>
+  </div>
+</div>
+
+<!-- MOBILE MENU SCRIPT -->
+
+<script src="ui.js"></script>
+
+<!-- QR CODE GENERATOR -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<!-- PDF GENERATOR -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<!-- MAIN APPLICATION -->
+
+<script type="module" src="app.js"></script>
+
+</body>
+</html>
