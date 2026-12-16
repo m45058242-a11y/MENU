@@ -17,25 +17,25 @@ import {
   getDocs,
   updateDoc,
   deleteDoc,
-  serverTimestamp
+  serverTimestamp,
+  query,
+  where,
+  orderBy,
+  onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // =====================================
-// CLOUDINARY SETTINGS
+// SETTINGS
 // =====================================
 
 const CLOUDINARY_CLOUD_NAME = "xo2rophp";
 const CLOUDINARY_UPLOAD_PRESET = "menu_food_photos";
 
-// =====================================
-// PUBLIC MENU WEBSITE ADDRESS
-// =====================================
-
 const MENU_WEBSITE =
   "https://m45058242-a11y.github.io/MENU/";
 
 // =====================================
-// GET HTML ELEMENTS
+// HTML ELEMENTS
 // =====================================
 
 const authForm = document.getElementById("authForm");
@@ -45,6 +45,8 @@ const dashboard = document.getElementById("dashboard");
 const dashboardHome = document.getElementById("dashboardHome");
 const menuManagement = document.getElementById("menuManagement");
 const tablesManagement = document.getElementById("tablesManagement");
+const ordersManagement = document.getElementById("ordersManagement");
+const customerPage = document.getElementById("customerPage");
 
 const foodForm = document.getElementById("foodForm");
 const foodList = document.getElementById("foodList");
@@ -55,6 +57,9 @@ const menuManagementButton =
 
 const tablesManagementButton =
   document.getElementById("tablesManagementButton");
+
+const ordersManagementButton =
+  document.getElementById("ordersManagementButton");
 
 const foodCameraInput =
   document.getElementById("foodCameraInput");
@@ -73,6 +78,36 @@ const tableNameInput = document.getElementById("tableName");
 const tableMessage = document.getElementById("tableMessage");
 const tableList = document.getElementById("tableList");
 
+const customerRestaurantName =
+  document.getElementById("customerRestaurantName");
+
+const customerTableName =
+  document.getElementById("customerTableName");
+
+const customerFoodList =
+  document.getElementById("customerFoodList");
+
+const customerCartItems =
+  document.getElementById("customerCartItems");
+
+const customerCartTotal =
+  document.getElementById("customerCartTotal");
+
+const customerOrderNote =
+  document.getElementById("customerOrderNote");
+
+const sendCustomerOrderButton =
+  document.getElementById("sendCustomerOrderButton");
+
+const customerOrderMessage =
+  document.getElementById("customerOrderMessage");
+
+const ordersList =
+  document.getElementById("ordersList");
+
+const ordersMessage =
+  document.getElementById("ordersMessage");
+
 // =====================================
 // APP VARIABLES
 // =====================================
@@ -87,6 +122,47 @@ let existingPhotoUrl = "";
 let existingPhotoPublicId = "";
 let removeExistingPhoto = false;
 
+let currentOrdersUnsubscribe = null;
+
+let customerRestaurantId = "";
+let customerTableId = "";
+let customerTableNameValue = "";
+
+let customerCart = new Map();
+let customerSendingOrder = false;
+
+// =====================================
+// HELPER FUNCTIONS
+// =====================================
+
+function makeElement(tag, className, text) {
+  const element = document.createElement(tag);
+
+  if (className) {
+    element.className = className;
+  }
+
+  if (text !== undefined) {
+    element.textContent = text;
+  }
+
+  return element;
+}
+
+function formatMoney(amount) {
+  return "GH₵" + Number(amount || 0).toFixed(2);
+}
+
+function hideRestaurantSections() {
+  if (dashboardHome) dashboardHome.hidden = true;
+  if (menuManagement) menuManagement.hidden = true;
+  if (tablesManagement) tablesManagement.hidden = true;
+  if (ordersManagement) ordersManagement.hidden = true;
+
+  if (foodForm) foodForm.hidden = true;
+  if (tableForm) tableForm.hidden = true;
+}
+
 // =====================================
 // AUTHENTICATION MODE
 // =====================================
@@ -96,7 +172,19 @@ window.setAuthMode = function(mode) {
 };
 
 // =====================================
-// SHOW LANDING PAGE OR DASHBOARD
+// CHECK CUSTOMER QR LINK
+// =====================================
+
+const pageParams = new URLSearchParams(window.location.search);
+
+customerRestaurantId = pageParams.get("restaurant") || "";
+customerTableId = pageParams.get("table") || "";
+
+const isCustomerRoute =
+  Boolean(customerRestaurantId && customerTableId);
+
+// =====================================
+// SHOW LANDING OR DASHBOARD
 // =====================================
 
 function showPage(isLoggedIn) {
@@ -104,53 +192,122 @@ function showPage(isLoggedIn) {
     ".hero, .intro, .features, .final-cta"
   );
 
-  landingSections.forEach(section => {
-    section.hidden = isLoggedIn;
-  });
-
   const footer = document.querySelector("footer");
-  if (footer) footer.hidden = isLoggedIn;
-
-  if (dashboard) dashboard.hidden = !isLoggedIn;
 
   const navLinks = document.querySelector(".nav-links");
   const navActions = document.querySelector(".nav-actions");
   const menuToggle = document.querySelector(".menu-toggle");
 
+  if (isCustomerRoute) {
+    landingSections.forEach(section => {
+      section.hidden = true;
+    });
+
+    if (footer) footer.hidden = true;
+    if (dashboard) dashboard.hidden = true;
+
+    if (customerPage) customerPage.hidden = false;
+
+    if (navLinks) navLinks.hidden = true;
+    if (navActions) navActions.hidden = true;
+    if (menuToggle) menuToggle.hidden = true;
+
+    return;
+  }
+
+  if (customerPage) customerPage.hidden = true;
+
+  landingSections.forEach(section => {
+    section.hidden = isLoggedIn;
+  });
+
+  if (footer) footer.hidden = isLoggedIn;
+  if (dashboard) dashboard.hidden = !isLoggedIn;
+
   if (navLinks) navLinks.hidden = isLoggedIn;
   if (navActions) navActions.hidden = isLoggedIn;
   if (menuToggle) menuToggle.hidden = isLoggedIn;
 
-  if (!isLoggedIn && window.showDashboard) {
+  if (!isLoggedIn) {
     window.showDashboard();
   }
 }
 
 // =====================================
-// LOAD RESTAURANT AFTER SIGN IN
+// CREATE / UPDATE PUBLIC RESTAURANT
+// =====================================
+
+async function syncPublicRestaurant(user, restaurantData) {
+  const publicRef = doc(
+    db,
+    "publicRestaurants",
+    user.uid
+  );
+
+  await setDoc(publicRef, {
+    restaurantName:
+      restaurantData.restaurantName || "Restaurant",
+
+    status: restaurantData.status || "active"
+  });
+}
+
+// =====================================
+// AUTHENTICATION STATE
 // =====================================
 
 onAuthStateChanged(auth, async function(user) {
   showPage(!!user);
 
-  if (!user) return;
+  if (isCustomerRoute) {
+    if (!window.customerMenuStarted) {
+      window.customerMenuStarted = true;
+      loadCustomerMenu();
+    }
+
+    return;
+  }
+
+  if (!user) {
+    stopOrdersListener();
+    return;
+  }
 
   try {
-    const restaurantRef = doc(db, "restaurants", user.uid);
+    const restaurantRef = doc(
+      db,
+      "restaurants",
+      user.uid
+    );
+
     const restaurantSnap = await getDoc(restaurantRef);
 
-    const restaurantName = restaurantSnap.exists()
-      ? restaurantSnap.data().restaurantName || user.email
-      : user.email || "Your restaurant";
+    if (!restaurantSnap.exists()) {
+      console.error("Restaurant profile not found.");
+      return;
+    }
 
-    document.getElementById("dashboardRestaurantName").textContent =
-      restaurantName;
+    const restaurantData = restaurantSnap.data();
+
+    const restaurantName =
+      restaurantData.restaurantName || user.email;
+
+    const dashboardName =
+      document.getElementById("dashboardRestaurantName");
+
+    if (dashboardName) {
+      dashboardName.textContent = restaurantName;
+    }
+
+    // Ensure older restaurant accounts also have
+    // a public profile for customer QR menus.
+
+    await syncPublicRestaurant(user, restaurantData);
+
+    startOrdersListener(user.uid);
 
   } catch (error) {
     console.error("Restaurant loading error:", error);
-
-    document.getElementById("dashboardRestaurantName").textContent =
-      user.email || "Your restaurant";
   }
 
   if (window.closeAuth) {
@@ -162,83 +319,102 @@ onAuthStateChanged(auth, async function(user) {
 // REGISTER AND SIGN IN
 // =====================================
 
-authForm.addEventListener("submit", async function(event) {
-  event.preventDefault();
+if (authForm) {
+  authForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-  const name = document.getElementById("restaurantName").value.trim();
-  const email = document.getElementById("ownerEmail").value.trim();
-  const password = document.getElementById("ownerPassword").value;
+    const name =
+      document.getElementById("restaurantName").value.trim();
 
-  authMessage.style.color = "#173d32";
-  authMessage.textContent = "Please wait...";
+    const email =
+      document.getElementById("ownerEmail").value.trim();
 
-  try {
-    if (currentMode === "register") {
-      if (!name) {
-        authMessage.textContent =
-          "Please enter your restaurant name.";
-        return;
+    const password =
+      document.getElementById("ownerPassword").value;
+
+    authMessage.style.color = "#173d32";
+    authMessage.textContent = "Please wait...";
+
+    try {
+      if (currentMode === "register") {
+        if (!name) {
+          authMessage.textContent =
+            "Please enter your restaurant name.";
+          return;
+        }
+
+        const result = await createUserWithEmailAndPassword(
+          auth,
+          email,
+          password
+        );
+
+        const restaurantData = {
+          restaurantName: name,
+          email,
+          ownerUid: result.user.uid,
+          createdAt: serverTimestamp(),
+          status: "active"
+        };
+
+        await setDoc(
+          doc(db, "restaurants", result.user.uid),
+          restaurantData
+        );
+
+        await syncPublicRestaurant(
+          result.user,
+          restaurantData
+        );
+
+      } else {
+        await signInWithEmailAndPassword(
+          auth,
+          email,
+          password
+        );
       }
 
-      const result = await createUserWithEmailAndPassword(
-        auth,
-        email,
-        password
-      );
+    } catch (error) {
+      console.error("Authentication error:", error);
 
-      await setDoc(doc(db, "restaurants", result.user.uid), {
-        restaurantName: name,
-        email: email,
-        ownerUid: result.user.uid,
-        createdAt: serverTimestamp(),
-        status: "active"
-      });
+      authMessage.style.color = "#c0392b";
 
-    } else {
-      await signInWithEmailAndPassword(
-        auth,
-        email,
-        password
-      );
+      if (error.code === "auth/email-already-in-use") {
+        authMessage.textContent =
+          "This email already has an account. Please sign in.";
+
+      } else if (error.code === "auth/weak-password") {
+        authMessage.textContent =
+          "Password must be at least 6 characters.";
+
+      } else if (
+        error.code === "auth/invalid-credential" ||
+        error.code === "auth/wrong-password" ||
+        error.code === "auth/user-not-found"
+      ) {
+        authMessage.textContent =
+          "Incorrect email or password.";
+
+      } else if (error.code === "permission-denied") {
+        authMessage.textContent =
+          "Firebase denied this request. Check your Firestore rules.";
+
+      } else {
+        authMessage.textContent =
+          error.message || "Something went wrong.";
+      }
     }
-
-  } catch (error) {
-    console.error("Authentication error:", error);
-
-    authMessage.style.color = "#c0392b";
-
-    if (error.code === "auth/email-already-in-use") {
-      authMessage.textContent =
-        "This email already has an account. Please sign in.";
-
-    } else if (error.code === "auth/weak-password") {
-      authMessage.textContent =
-        "Password must be at least 6 characters.";
-
-    } else if (
-      error.code === "auth/invalid-credential" ||
-      error.code === "auth/wrong-password" ||
-      error.code === "auth/user-not-found"
-    ) {
-      authMessage.textContent =
-        "Incorrect email or password.";
-
-    } else if (error.code === "permission-denied") {
-      authMessage.textContent =
-        "Firebase denied this request. Check your Firestore permissions.";
-
-    } else {
-      authMessage.textContent =
-        error.message || "Something went wrong.";
-    }
-  }
-});
+  });
+}
 
 // =====================================
 // SIGN OUT
 // =====================================
 
 window.logout = async function() {
+  stopOrdersListener();
+
   try {
     await signOut(auth);
   } catch (error) {
@@ -248,57 +424,51 @@ window.logout = async function() {
 };
 
 // =====================================
-// OPEN MENU MANAGEMENT
+// DASHBOARD NAVIGATION
 // =====================================
 
-menuManagementButton.addEventListener("click", function() {
-  dashboardHome.hidden = true;
-  menuManagement.hidden = false;
-  tablesManagement.hidden = true;
+if (menuManagementButton) {
+  menuManagementButton.addEventListener("click", function() {
+    hideRestaurantSections();
 
-  foodForm.hidden = true;
+    menuManagement.hidden = false;
 
-  loadFoodItems();
-});
-
-// =====================================
-// OPEN TABLE MANAGEMENT
-// =====================================
+    loadFoodItems();
+  });
+}
 
 if (tablesManagementButton) {
   tablesManagementButton.addEventListener("click", function() {
-    dashboardHome.hidden = true;
-    menuManagement.hidden = true;
-    tablesManagement.hidden = false;
+    hideRestaurantSections();
 
-    foodForm.hidden = true;
-    tableForm.hidden = true;
+    tablesManagement.hidden = false;
 
     loadTables();
   });
 }
 
-// =====================================
-// RETURN TO DASHBOARD
-// =====================================
+if (ordersManagementButton) {
+  ordersManagementButton.addEventListener("click", function() {
+    hideRestaurantSections();
+
+    ordersManagement.hidden = false;
+
+    renderCurrentOrders();
+  });
+}
 
 window.showDashboard = function() {
-  menuManagement.hidden = true;
+  if (isCustomerRoute) return;
 
-  if (tablesManagement) {
-    tablesManagement.hidden = true;
-  }
+  hideRestaurantSections();
 
-  dashboardHome.hidden = false;
-  foodForm.hidden = true;
-
-  if (tableForm) {
-    tableForm.hidden = true;
+  if (dashboardHome) {
+    dashboardHome.hidden = false;
   }
 };
 
 // =====================================
-// RESET PHOTO AND EDITING INFORMATION
+// FOOD PHOTO EDITOR
 // =====================================
 
 function resetFoodEditor() {
@@ -310,12 +480,9 @@ function resetFoodEditor() {
   clearFoodPhoto();
 }
 
-// =====================================
-// OPEN NEW FOOD FORM
-// =====================================
-
 window.openFoodForm = function() {
   foodForm.reset();
+
   resetFoodEditor();
 
   foodMessage.textContent = "";
@@ -329,26 +496,14 @@ window.openFoodForm = function() {
   foodForm.hidden = false;
 };
 
-// =====================================
-// CLOSE FOOD FORM
-// =====================================
-
 window.closeFoodForm = function() {
   foodForm.hidden = true;
   resetFoodEditor();
 };
 
-// =====================================
-// OPEN CAMERA
-// =====================================
-
 window.openFoodCamera = function() {
   foodCameraInput.click();
 };
-
-// =====================================
-// OPEN PHONE GALLERY
-// =====================================
 
 window.openFoodGallery = function() {
   foodGalleryInput.click();
@@ -366,6 +521,7 @@ function handleFoodPhoto(event) {
   if (!file.type.startsWith("image/")) {
     foodMessage.style.color = "#c0392b";
     foodMessage.textContent = "Please select an image.";
+
     event.target.value = "";
     return;
   }
@@ -374,6 +530,7 @@ function handleFoodPhoto(event) {
     foodMessage.style.color = "#c0392b";
     foodMessage.textContent =
       "Picture is too large. Choose an image under 10 MB.";
+
     event.target.value = "";
     return;
   }
@@ -393,31 +550,35 @@ function handleFoodPhoto(event) {
   foodMessage.textContent = "";
 }
 
-foodCameraInput.addEventListener("change", handleFoodPhoto);
-foodGalleryInput.addEventListener("change", handleFoodPhoto);
+if (foodCameraInput) {
+  foodCameraInput.addEventListener("change", handleFoodPhoto);
+}
+
+if (foodGalleryInput) {
+  foodGalleryInput.addEventListener("change", handleFoodPhoto);
+}
 
 // =====================================
-// CLEAR SELECTED PHOTO
+// CLEAR PHOTO
 // =====================================
 
 function clearFoodPhoto() {
   selectedFoodPhoto = null;
 
-  foodCameraInput.value = "";
-  foodGalleryInput.value = "";
+  if (foodCameraInput) foodCameraInput.value = "";
+  if (foodGalleryInput) foodGalleryInput.value = "";
 
-  foodPhotoPreview.src = "";
-  foodPhotoPreviewContainer.hidden = true;
+  if (foodPhotoPreview) foodPhotoPreview.src = "";
+
+  if (foodPhotoPreviewContainer) {
+    foodPhotoPreviewContainer.hidden = true;
+  }
 
   if (previewObjectUrl) {
     URL.revokeObjectURL(previewObjectUrl);
     previewObjectUrl = null;
   }
 }
-
-// =====================================
-// REMOVE PHOTO
-// =====================================
 
 window.removeFoodPhoto = function() {
   clearFoodPhoto();
@@ -432,7 +593,7 @@ window.removeFoodPhoto = function() {
 };
 
 // =====================================
-// UPLOAD PHOTO TO CLOUDINARY
+// CLOUDINARY PHOTO UPLOAD
 // =====================================
 
 async function uploadFoodPhoto(file) {
@@ -537,6 +698,7 @@ window.editFoodItem = async function(foodId) {
 
   } catch (error) {
     console.error("Food editing error:", error);
+
     foodMessage.style.color = "#c0392b";
     foodMessage.textContent =
       "Could not open food item: " + error.message;
@@ -547,135 +709,125 @@ window.editFoodItem = async function(foodId) {
 // SAVE OR UPDATE FOOD ITEM
 // =====================================
 
-foodForm.addEventListener("submit", async function(event) {
-  event.preventDefault();
+if (foodForm) {
+  foodForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-  const user = auth.currentUser;
+    const user = auth.currentUser;
 
-  if (!user) {
-    foodMessage.style.color = "#c0392b";
-    foodMessage.textContent = "Please sign in first.";
-    return;
-  }
-
-  const name =
-    document.getElementById("foodName").value.trim();
-
-  const category =
-    document.getElementById("foodCategory").value;
-
-  const price =
-    Number(document.getElementById("foodPrice").value);
-
-  const description =
-    document.getElementById("foodDescription").value.trim();
-
-  if (!name || !category || !Number.isFinite(price) || price <= 0) {
-    foodMessage.style.color = "#c0392b";
-    foodMessage.textContent =
-      "Enter a food name, category and valid price.";
-    return;
-  }
-
-  foodMessage.style.color = "#173d32";
-
-  foodMessage.textContent = selectedFoodPhoto
-    ? "Uploading food picture..."
-    : editingFoodId
-      ? "Updating food item..."
-      : "Saving food item...";
-
-  const saveButton =
-    foodForm.querySelector('button[type="submit"]');
-
-  saveButton.disabled = true;
-
-  try {
-    let photoData = {
-      photoUrl: existingPhotoUrl,
-      photoPublicId: existingPhotoPublicId
-    };
-
-    if (selectedFoodPhoto) {
-      photoData = await uploadFoodPhoto(selectedFoodPhoto);
-
-    } else if (removeExistingPhoto) {
-      photoData = {
-        photoUrl: "",
-        photoPublicId: ""
-      };
+    if (!user) {
+      foodMessage.textContent = "Please sign in first.";
+      return;
     }
 
-    const foodData = {
-      name,
-      category,
-      price,
-      description,
-      photoUrl: photoData.photoUrl,
-      photoPublicId: photoData.photoPublicId,
-      available: true
-    };
+    const name =
+      document.getElementById("foodName").value.trim();
 
-    if (editingFoodId) {
-      const foodRef = doc(
-        db,
-        "restaurants",
-        user.uid,
-        "menuItems",
-        editingFoodId
-      );
+    const category =
+      document.getElementById("foodCategory").value;
 
-      await updateDoc(foodRef, {
-        ...foodData,
-        updatedAt: serverTimestamp()
-      });
+    const price =
+      Number(document.getElementById("foodPrice").value);
 
+    const description =
+      document.getElementById("foodDescription").value.trim();
+
+    if (!name || !category || !Number.isFinite(price) || price <= 0) {
+      foodMessage.style.color = "#c0392b";
       foodMessage.textContent =
-        "Food item updated successfully!";
-
-    } else {
-      await addDoc(
-        collection(db, "restaurants", user.uid, "menuItems"),
-        {
-          ...foodData,
-          createdAt: serverTimestamp()
-        }
-      );
-
-      foodMessage.textContent =
-        "Food item saved successfully!";
+        "Enter a food name, category and valid price.";
+      return;
     }
 
     foodMessage.style.color = "#173d32";
 
-    foodForm.reset();
-    resetFoodEditor();
+    foodMessage.textContent = selectedFoodPhoto
+      ? "Uploading food picture..."
+      : editingFoodId
+        ? "Updating food item..."
+        : "Saving food item...";
 
-    await loadFoodItems();
+    const saveButton =
+      foodForm.querySelector('button[type="submit"]');
 
-    setTimeout(() => {
-      foodForm.hidden = true;
-      foodMessage.textContent = "";
-      saveButton.textContent = "Save food item";
-    }, 1200);
+    saveButton.disabled = true;
 
-  } catch (error) {
-    console.error("Food saving error:", error);
+    try {
+      let photoData = {
+        photoUrl: existingPhotoUrl,
+        photoPublicId: existingPhotoPublicId
+      };
 
-    foodMessage.style.color = "#c0392b";
+      if (selectedFoodPhoto) {
+        photoData = await uploadFoodPhoto(selectedFoodPhoto);
 
-    if (error.code === "permission-denied") {
-      foodMessage.textContent =
-        "Firestore permission denied. Check your Firestore rules.";
-    } else {
+      } else if (removeExistingPhoto) {
+        photoData = {
+          photoUrl: "",
+          photoPublicId: ""
+        };
+      }
+
+      const foodData = {
+        name,
+        category,
+        price,
+        description,
+        photoUrl: photoData.photoUrl,
+        photoPublicId: photoData.photoPublicId,
+        available: true
+      };
+
+      if (editingFoodId) {
+        await updateDoc(
+          doc(db, "restaurants", user.uid, "menuItems", editingFoodId),
+          {
+            ...foodData,
+            updatedAt: serverTimestamp()
+          }
+        );
+
+        foodMessage.textContent =
+          "Food item updated successfully!";
+
+      } else {
+        await addDoc(
+          collection(db, "restaurants", user.uid, "menuItems"),
+          {
+            ...foodData,
+            createdAt: serverTimestamp()
+          }
+        );
+
+        foodMessage.textContent =
+          "Food item saved successfully!";
+      }
+
+      foodMessage.style.color = "#173d32";
+
+      foodForm.reset();
+      resetFoodEditor();
+
+      await loadFoodItems();
+
+      setTimeout(() => {
+        foodForm.hidden = true;
+        foodMessage.textContent = "";
+        saveButton.textContent = "Save food item";
+      }, 1200);
+
+    } catch (error) {
+      console.error("Food saving error:", error);
+
+      foodMessage.style.color = "#c0392b";
       foodMessage.textContent =
         "Could not save food item: " + error.message;
-    }
 
-  } finally {
-    saveButton.disabled = false;
-  }
-});
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+}
 
 // =====================================
 // DELETE FOOD ITEM
@@ -689,22 +841,14 @@ window.deleteFoodItem = async function(foodId) {
     return;
   }
 
-  const confirmed = confirm(
-    "Are you sure you want to delete this food item?"
-  );
-
-  if (!confirmed) return;
+  if (!confirm("Are you sure you want to delete this food item?")) {
+    return;
+  }
 
   try {
-    const foodRef = doc(
-      db,
-      "restaurants",
-      user.uid,
-      "menuItems",
-      foodId
+    await deleteDoc(
+      doc(db, "restaurants", user.uid, "menuItems", foodId)
     );
-
-    await deleteDoc(foodRef);
 
     alert("Food item deleted successfully!");
 
@@ -712,17 +856,12 @@ window.deleteFoodItem = async function(foodId) {
 
   } catch (error) {
     console.error("Food deletion error:", error);
-
-    if (error.code === "permission-denied") {
-      alert("You do not have permission to delete this food item.");
-    } else {
-      alert("Could not delete food item: " + error.message);
-    }
+    alert("Could not delete food item: " + error.message);
   }
 };
 
 // =====================================
-// LOAD FOOD ITEMS
+// LOAD FOOD ITEMS FOR OWNER
 // =====================================
 
 async function loadFoodItems() {
@@ -748,49 +887,46 @@ async function loadFoodItems() {
     snapshot.forEach(item => {
       const food = item.data();
 
-      const card = document.createElement("article");
-      card.className = "stat-card food-item-card";
+      const card = makeElement("article", "stat-card food-item-card");
 
       if (food.photoUrl) {
-        const image = document.createElement("img");
+        const image = makeElement("img", "food-item-image");
         image.src = food.photoUrl;
         image.alt = food.name || "Food picture";
-        image.className = "food-item-image";
         image.loading = "lazy";
         card.appendChild(image);
       }
 
-      const title = document.createElement("h3");
-      title.textContent = food.name || "Unnamed food";
+      const title = makeElement("h3", "", food.name || "Unnamed food");
+      const category = makeElement("p", "", food.category || "Uncategorized");
 
-      const category = document.createElement("p");
-      category.textContent = food.category || "Uncategorized";
+      const price = makeElement(
+        "h2",
+        "",
+        formatMoney(food.price)
+      );
 
-      const price = document.createElement("h2");
-      price.textContent =
-        "GH₵" + Number(food.price || 0).toFixed(2);
+      const description = makeElement(
+        "p",
+        "food-description",
+        food.description || ""
+      );
 
-      const description = document.createElement("p");
-      description.className = "food-description";
-      description.textContent = food.description || "";
+      const actions = makeElement("div", "food-item-actions");
 
-      const actions = document.createElement("div");
-      actions.className = "food-item-actions";
-
-      const editButton = document.createElement("button");
+      const editButton = makeElement("button", "food-edit-button", "✏️ Edit");
       editButton.type = "button";
-      editButton.className = "food-edit-button";
-      editButton.textContent = "✏️ Edit";
-
       editButton.addEventListener("click", () => {
         window.editFoodItem(item.id);
       });
 
-      const deleteButton = document.createElement("button");
-      deleteButton.type = "button";
-      deleteButton.className = "food-delete-button";
-      deleteButton.textContent = "🗑️ Delete";
+      const deleteButton = makeElement(
+        "button",
+        "food-delete-button",
+        "🗑️ Delete"
+      );
 
+      deleteButton.type = "button";
       deleteButton.addEventListener("click", () => {
         window.deleteFoodItem(item.id);
       });
@@ -811,13 +947,8 @@ async function loadFoodItems() {
   } catch (error) {
     console.error("Food loading error:", error);
 
-    if (error.code === "permission-denied") {
-      foodList.innerHTML =
-        "<p>Firestore permission denied. Check your Firestore rules.</p>";
-    } else {
-      foodList.textContent =
-        "Could not load food items: " + error.message;
-    }
+    foodList.textContent =
+      "Could not load food items: " + error.message;
   }
 }
 
@@ -841,10 +972,6 @@ window.closeTableForm = function() {
   tableMessage.textContent = "";
 };
 
-// =====================================
-// CREATE PUBLIC TABLE QR LINK
-// =====================================
-
 function createTableQRLink(restaurantId, tableId) {
   return (
     MENU_WEBSITE +
@@ -854,77 +981,71 @@ function createTableQRLink(restaurantId, tableId) {
 }
 
 // =====================================
-// SAVE NEW TABLE
+// CREATE TABLE
 // =====================================
 
-tableForm.addEventListener("submit", async function(event) {
-  event.preventDefault();
+if (tableForm) {
+  tableForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-  const user = auth.currentUser;
+    const user = auth.currentUser;
 
-  if (!user) {
-    tableMessage.style.color = "#c0392b";
-    tableMessage.textContent = "Please sign in first.";
-    return;
-  }
-
-  const name = tableNameInput.value.trim();
-
-  if (!name) {
-    tableMessage.style.color = "#c0392b";
-    tableMessage.textContent = "Enter a table name or number.";
-    return;
-  }
-
-  const saveButton =
-    tableForm.querySelector('button[type="submit"]');
-
-  saveButton.disabled = true;
-
-  tableMessage.style.color = "#173d32";
-  tableMessage.textContent = "Saving table...";
-
-  try {
-    await addDoc(
-      collection(db, "restaurants", user.uid, "tables"),
-      {
-        name,
-        status: "available",
-        createdAt: serverTimestamp()
-      }
-    );
-
-    tableMessage.textContent = "Table created successfully!";
-
-    tableForm.reset();
-
-    await loadTables();
-
-    setTimeout(() => {
-      tableForm.hidden = true;
-      tableMessage.textContent = "";
-    }, 1000);
-
-  } catch (error) {
-    console.error("Table saving error:", error);
-
-    tableMessage.style.color = "#c0392b";
-
-    if (error.code === "permission-denied") {
-      tableMessage.textContent =
-        "Firebase permission denied. Check your tables rules.";
-    } else {
-      tableMessage.textContent =
-        "Could not save table: " + error.message;
+    if (!user) {
+      tableMessage.textContent = "Please sign in first.";
+      return;
     }
 
-  } finally {
-    saveButton.disabled = false;
-  }
-});
+    const name = tableNameInput.value.trim();
+
+    if (!name) {
+      tableMessage.textContent = "Enter a table name or number.";
+      return;
+    }
+
+    const saveButton =
+      tableForm.querySelector('button[type="submit"]');
+
+    saveButton.disabled = true;
+
+    tableMessage.style.color = "#173d32";
+    tableMessage.textContent = "Saving table...";
+
+    try {
+      await addDoc(
+        collection(db, "restaurants", user.uid, "tables"),
+        {
+          name,
+          status: "available",
+          createdAt: serverTimestamp()
+        }
+      );
+
+      tableMessage.textContent = "Table created successfully!";
+
+      tableForm.reset();
+
+      await loadTables();
+
+      setTimeout(() => {
+        tableForm.hidden = true;
+        tableMessage.textContent = "";
+      }, 1000);
+
+    } catch (error) {
+      console.error("Table saving error:", error);
+
+      tableMessage.style.color = "#c0392b";
+      tableMessage.textContent =
+        "Could not save table: " + error.message;
+
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+}
 
 // =====================================
-// GET QR IMAGE FOR PDF
+// QR CODE IMAGE FOR PDF
 // =====================================
 
 async function getQRImageData(qrContainer) {
@@ -966,7 +1087,7 @@ async function getQRImageData(qrContainer) {
 }
 
 // =====================================
-// DOWNLOAD TABLE QR AS PDF
+// DOWNLOAD QR PDF
 // =====================================
 
 async function downloadTablePDF(
@@ -1032,14 +1153,7 @@ async function downloadTablePDF(
     const qrSize = 95;
     const qrX = (pageWidth - qrSize) / 2;
 
-    pdf.addImage(
-      qrImage,
-      "PNG",
-      qrX,
-      100,
-      qrSize,
-      qrSize
-    );
+    pdf.addImage(qrImage, "PNG", qrX, 100, qrSize, qrSize);
 
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(15);
@@ -1061,10 +1175,7 @@ async function downloadTablePDF(
       { align: "center" }
     );
 
-    const safeName = tableName.replace(
-      /[^a-z0-9-_]/gi,
-      "-"
-    );
+    const safeName = tableName.replace(/[^a-z0-9-_]/gi, "-");
 
     pdf.save("MENU-" + safeName + "-QR.pdf");
 
@@ -1075,7 +1186,7 @@ async function downloadTablePDF(
 }
 
 // =====================================
-// LOAD TABLES WITH INLINE QR CODES
+// LOAD TABLES WITH QR CODES
 // =====================================
 
 async function loadTables() {
@@ -1086,13 +1197,9 @@ async function loadTables() {
   tableList.innerHTML = "<p>Loading tables...</p>";
 
   try {
-    const restaurantRef = doc(
-      db,
-      "restaurants",
-      user.uid
+    const restaurantSnap = await getDoc(
+      doc(db, "restaurants", user.uid)
     );
-
-    const restaurantSnap = await getDoc(restaurantRef);
 
     const restaurantName = restaurantSnap.exists()
       ? restaurantSnap.data().restaurantName || "Restaurant"
@@ -1120,31 +1227,28 @@ async function loadTables() {
       const table = item.data();
       const tableName = table.name || "Unnamed table";
 
-      const card = document.createElement("article");
-      card.className = "table-card";
+      const card = makeElement("article", "table-card");
 
-      const title = document.createElement("h3");
-      title.textContent = tableName;
+      const title = makeElement("h3", "", tableName);
 
-      const status = document.createElement("span");
-      status.className = "table-status";
-      status.textContent = table.status || "available";
+      const status = makeElement(
+        "span",
+        "table-status",
+        table.status || "available"
+      );
 
-      const description = document.createElement("p");
-      description.textContent = "Restaurant seating table";
+      const description = makeElement(
+        "p",
+        "",
+        "Restaurant seating table"
+      );
 
-      const qrPreview = document.createElement("div");
-      qrPreview.className = "table-qr-preview";
-
-      const qrDisplay = document.createElement("div");
-      qrDisplay.className = "table-qr-image";
+      const qrPreview = makeElement("div", "table-qr-preview");
+      const qrDisplay = makeElement("div", "table-qr-image");
 
       qrPreview.appendChild(qrDisplay);
 
-      const qrLink = createTableQRLink(
-        user.uid,
-        item.id
-      );
+      const qrLink = createTableQRLink(user.uid, item.id);
 
       new QRCode(qrDisplay, {
         text: qrLink,
@@ -1155,13 +1259,15 @@ async function loadTables() {
         correctLevel: QRCode.CorrectLevel.H
       });
 
-      const actions = document.createElement("div");
-      actions.className = "table-card-actions";
+      const actions = makeElement("div", "table-card-actions");
 
-      const pdfButton = document.createElement("button");
+      const pdfButton = makeElement(
+        "button",
+        "table-pdf-button",
+        "↓ Download QR as PDF"
+      );
+
       pdfButton.type = "button";
-      pdfButton.className = "table-pdf-button";
-      pdfButton.textContent = "↓ Download QR as PDF";
 
       pdfButton.addEventListener("click", async function() {
         pdfButton.disabled = true;
@@ -1179,10 +1285,13 @@ async function loadTables() {
         }
       });
 
-      const deleteButton = document.createElement("button");
+      const deleteButton = makeElement(
+        "button",
+        "table-delete-button",
+        "Delete"
+      );
+
       deleteButton.type = "button";
-      deleteButton.className = "table-delete-button";
-      deleteButton.textContent = "Delete";
 
       deleteButton.addEventListener("click", function() {
         window.deleteTable(item.id, tableName);
@@ -1204,13 +1313,8 @@ async function loadTables() {
   } catch (error) {
     console.error("Table loading error:", error);
 
-    if (error.code === "permission-denied") {
-      tableList.innerHTML =
-        "<p>Firebase permission denied. Check your Firestore rules.</p>";
-    } else {
-      tableList.textContent =
-        "Could not load tables: " + error.message;
-    }
+    tableList.textContent =
+      "Could not load tables: " + error.message;
   }
 }
 
@@ -1226,11 +1330,9 @@ window.deleteTable = async function(tableId, tableName) {
     return;
   }
 
-  const confirmed = confirm(
-    "Are you sure you want to delete " + tableName + "?"
-  );
-
-  if (!confirmed) return;
+  if (!confirm("Are you sure you want to delete " + tableName + "?")) {
+    return;
+  }
 
   try {
     await deleteDoc(
@@ -1243,14 +1345,602 @@ window.deleteTable = async function(tableId, tableName) {
 
   } catch (error) {
     console.error("Table deletion error:", error);
-
-    if (error.code === "permission-denied") {
-      alert("Firebase permission denied. Check the tables rule.");
-    } else {
-      alert("Could not delete table: " + error.message);
-    }
+    alert("Could not delete table: " + error.message);
   }
 };
+
+// =====================================
+// CUSTOMER MENU
+// =====================================
+
+async function loadCustomerMenu() {
+  if (!customerPage) return;
+
+  customerPage.hidden = false;
+
+  customerFoodList.innerHTML =
+    "<p>Loading restaurant menu...</p>";
+
+  try {
+    const publicRestaurantRef = doc(
+      db,
+      "publicRestaurants",
+      customerRestaurantId
+    );
+
+    const publicRestaurantSnap =
+      await getDoc(publicRestaurantRef);
+
+    if (!publicRestaurantSnap.exists()) {
+      throw new Error("This restaurant could not be found.");
+    }
+
+    const restaurant = publicRestaurantSnap.data();
+
+    if (restaurant.status !== "active") {
+      throw new Error("This restaurant is currently unavailable.");
+    }
+
+    customerRestaurantName.textContent =
+      restaurant.restaurantName || "Restaurant Menu";
+
+    // Find the table name.
+
+    const tableRef = doc(
+      db,
+      "restaurants",
+      customerRestaurantId,
+      "tables",
+      customerTableId
+    );
+
+    const tableSnap = await getDoc(tableRef);
+
+    if (!tableSnap.exists()) {
+      throw new Error("This table could not be found.");
+    }
+
+    customerTableNameValue =
+      tableSnap.data().name || "Your table";
+
+    customerTableName.textContent =
+      customerTableNameValue;
+
+    // Only load food items marked available.
+
+    const foodQuery = query(
+      collection(
+        db,
+        "restaurants",
+        customerRestaurantId,
+        "menuItems"
+      ),
+      where("available", "==", true)
+    );
+
+    const foodSnapshot = await getDocs(foodQuery);
+
+    customerFoodList.innerHTML = "";
+
+    if (foodSnapshot.empty) {
+      customerFoodList.innerHTML =
+        "<p>This restaurant has no available food items yet.</p>";
+      return;
+    }
+
+    foodSnapshot.forEach(item => {
+      const food = item.data();
+
+      const card = makeElement(
+        "article",
+        "customer-food-card"
+      );
+
+      if (food.photoUrl) {
+        const image = makeElement("img", "customer-food-image");
+
+        image.src = food.photoUrl;
+        image.alt = food.name || "Food";
+        image.loading = "lazy";
+
+        card.appendChild(image);
+      }
+
+      const details = makeElement("div", "customer-food-details");
+
+      const name = makeElement(
+        "h3",
+        "",
+        food.name || "Food item"
+      );
+
+      const description = makeElement(
+        "p",
+        "",
+        food.description || ""
+      );
+
+      const price = makeElement(
+        "strong",
+        "",
+        formatMoney(food.price)
+      );
+
+      const addButton = makeElement(
+        "button",
+        "customer-add-button",
+        "Add to order"
+      );
+
+      addButton.type = "button";
+
+      addButton.addEventListener("click", function() {
+        addToCustomerCart(item.id, food);
+      });
+
+      details.append(name, description, price, addButton);
+      card.appendChild(details);
+
+      customerFoodList.appendChild(card);
+    });
+
+    renderCustomerCart();
+
+  } catch (error) {
+    console.error("Customer menu error:", error);
+
+    customerFoodList.textContent =
+      error.message || "Could not load this restaurant's menu.";
+  }
+}
+
+// =====================================
+// CUSTOMER CART
+// =====================================
+
+function addToCustomerCart(foodId, food) {
+  if (customerSendingOrder) return;
+
+  if (customerCart.has(foodId)) {
+    const item = customerCart.get(foodId);
+    item.quantity += 1;
+
+    customerCart.set(foodId, item);
+
+  } else {
+    customerCart.set(foodId, {
+      foodId,
+      name: food.name || "Food item",
+      price: Number(food.price || 0),
+      quantity: 1
+    });
+  }
+
+  customerOrderMessage.textContent = "";
+
+  renderCustomerCart();
+}
+
+function changeCustomerQuantity(foodId, change) {
+  if (customerSendingOrder) return;
+
+  const item = customerCart.get(foodId);
+
+  if (!item) return;
+
+  item.quantity += change;
+
+  if (item.quantity <= 0) {
+    customerCart.delete(foodId);
+  } else {
+    customerCart.set(foodId, item);
+  }
+
+  renderCustomerCart();
+}
+
+function getCustomerCartTotal() {
+  let total = 0;
+
+  customerCart.forEach(item => {
+    total += item.price * item.quantity;
+  });
+
+  return total;
+}
+
+function renderCustomerCart() {
+  if (!customerCartItems || !customerCartTotal) return;
+
+  customerCartItems.innerHTML = "";
+
+  if (customerCart.size === 0) {
+    customerCartItems.innerHTML =
+      "<p>Your order is empty.</p>";
+
+    customerCartTotal.textContent = formatMoney(0);
+    return;
+  }
+
+  customerCart.forEach(item => {
+    const row = makeElement("div", "customer-cart-item");
+
+    const details = makeElement("div");
+
+    const name = makeElement("strong", "", item.name);
+
+    const subtotal = makeElement(
+      "p",
+      "",
+      formatMoney(item.price * item.quantity)
+    );
+
+    details.append(name, subtotal);
+
+    const controls = makeElement("div", "customer-quantity-controls");
+
+    const minus = makeElement("button", "", "−");
+    minus.type = "button";
+
+    minus.addEventListener("click", () => {
+      changeCustomerQuantity(item.foodId, -1);
+    });
+
+    const quantity = makeElement(
+      "span",
+      "",
+      String(item.quantity)
+    );
+
+    const plus = makeElement("button", "", "+");
+    plus.type = "button";
+
+    plus.addEventListener("click", () => {
+      changeCustomerQuantity(item.foodId, 1);
+    });
+
+    controls.append(minus, quantity, plus);
+
+    row.append(details, controls);
+
+    customerCartItems.appendChild(row);
+  });
+
+  customerCartTotal.textContent =
+    formatMoney(getCustomerCartTotal());
+}
+
+// =====================================
+// SEND CUSTOMER ORDER
+// =====================================
+
+if (sendCustomerOrderButton) {
+  sendCustomerOrderButton.addEventListener("click", async function() {
+    if (customerSendingOrder) return;
+
+    if (customerCart.size === 0) {
+      customerOrderMessage.textContent =
+        "Please add food to your order first.";
+      return;
+    }
+
+    const total = getCustomerCartTotal();
+
+    if (total <= 0) {
+      customerOrderMessage.textContent =
+        "Your order total is invalid.";
+      return;
+    }
+
+    const orderItems = [];
+
+    customerCart.forEach(item => {
+      orderItems.push({
+        foodId: item.foodId,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+        subtotal: item.price * item.quantity
+      });
+    });
+
+    customerSendingOrder = true;
+
+    sendCustomerOrderButton.disabled = true;
+    sendCustomerOrderButton.textContent = "Sending order...";
+
+    customerOrderMessage.style.color = "#173d32";
+    customerOrderMessage.textContent =
+      "Sending your order...";
+
+    try {
+      await addDoc(
+        collection(
+          db,
+          "restaurants",
+          customerRestaurantId,
+          "orders"
+        ),
+        {
+          tableId: customerTableId,
+          tableName: customerTableNameValue,
+          items: orderItems,
+          total,
+          note: customerOrderNote.value.trim(),
+          status: "new",
+          createdAt: serverTimestamp()
+        }
+      );
+
+      customerCart.clear();
+      customerOrderNote.value = "";
+
+      renderCustomerCart();
+
+      customerOrderMessage.textContent =
+        "Your order has been sent successfully!";
+
+      customerOrderMessage.style.color = "#173d32";
+
+    } catch (error) {
+      console.error("Customer order error:", error);
+
+      customerOrderMessage.style.color = "#c0392b";
+
+      customerOrderMessage.textContent =
+        "Could not send your order: " + error.message;
+
+    } finally {
+      customerSendingOrder = false;
+
+      sendCustomerOrderButton.disabled = false;
+      sendCustomerOrderButton.textContent = "Send Order";
+    }
+  });
+}
+
+// =====================================
+// LIVE WAITER ORDERS
+// =====================================
+
+let currentOrders = [];
+
+function stopOrdersListener() {
+  if (currentOrdersUnsubscribe) {
+    currentOrdersUnsubscribe();
+    currentOrdersUnsubscribe = null;
+  }
+
+  currentOrders = [];
+}
+
+function startOrdersListener(restaurantId) {
+  stopOrdersListener();
+
+  if (!ordersList) return;
+
+  ordersList.innerHTML = "<p>Waiting for customer orders...</p>";
+
+  const ordersQuery = query(
+    collection(db, "restaurants", restaurantId, "orders"),
+    orderBy("createdAt", "desc")
+  );
+
+  currentOrdersUnsubscribe = onSnapshot(
+    ordersQuery,
+    function(snapshot) {
+      currentOrders = snapshot.docs.map(orderDoc => ({
+        id: orderDoc.id,
+        ...orderDoc.data()
+      }));
+
+      renderCurrentOrders();
+
+      if (ordersMessage) {
+        ordersMessage.textContent =
+          currentOrders.length === 0
+            ? "Waiting for customer orders..."
+            : currentOrders.length + " order(s) received.";
+      }
+
+      // A simple alert sound for new orders.
+      // Some phones require a user interaction before sound plays.
+
+      if (snapshot.docChanges().some(change =>
+        change.type === "added"
+      )) {
+        playOrderSound();
+      }
+    },
+    function(error) {
+      console.error("Live orders error:", error);
+
+      ordersList.textContent =
+        "Could not receive orders: " + error.message;
+    }
+  );
+}
+
+// =====================================
+// NEW ORDER SOUND
+// =====================================
+
+function playOrderSound() {
+  try {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioContextClass) return;
+
+    const audioContext = new AudioContextClass();
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = 880;
+
+    gain.gain.value = 0.08;
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start();
+
+    oscillator.stop(audioContext.currentTime + 0.25);
+
+    oscillator.onended = () => {
+      audioContext.close();
+    };
+
+  } catch (error) {
+    console.log("Order sound unavailable:", error);
+  }
+}
+
+// =====================================
+// DISPLAY ORDERS
+// =====================================
+
+function renderCurrentOrders() {
+  if (!ordersList) return;
+
+  ordersList.innerHTML = "";
+
+  if (currentOrders.length === 0) {
+    ordersList.innerHTML =
+      "<p>No orders yet. New customer orders will appear here.</p>";
+    return;
+  }
+
+  currentOrders.forEach(order => {
+    const card = makeElement("article", "order-card");
+
+    const header = makeElement("div", "order-card-header");
+
+    const tableTitle = makeElement(
+      "h3",
+      "",
+      order.tableName || "Restaurant table"
+    );
+
+    const status = makeElement(
+      "span",
+      "order-status",
+      order.status || "new"
+    );
+
+    header.append(tableTitle, status);
+
+    const itemsContainer = makeElement("div", "order-items");
+
+    (order.items || []).forEach(item => {
+      const itemRow = makeElement("div", "order-item");
+
+      const itemName = makeElement(
+        "span",
+        "",
+        `${item.quantity} × ${item.name}`
+      );
+
+      const itemPrice = makeElement(
+        "strong",
+        "",
+        formatMoney(item.subtotal)
+      );
+
+      itemRow.append(itemName, itemPrice);
+      itemsContainer.appendChild(itemRow);
+    });
+
+    const total = makeElement("div", "order-total");
+
+    total.append(
+      makeElement("span", "", "Order total"),
+      makeElement("strong", "", formatMoney(order.total))
+    );
+
+    const note = makeElement(
+      "div",
+      "order-note",
+      "Special instructions: " + (order.note || "None")
+    );
+
+    const actions = makeElement("div", "order-actions");
+
+    const statuses = [
+      { value: "accepted", label: "Accept" },
+      { value: "preparing", label: "Preparing" },
+      { value: "ready", label: "Ready" },
+      { value: "completed", label: "Completed" }
+    ];
+
+    statuses.forEach(statusOption => {
+      const button = makeElement(
+        "button",
+        "",
+        statusOption.label
+      );
+
+      button.type = "button";
+
+      button.disabled =
+        order.status === statusOption.value ||
+        order.status === "completed";
+
+      button.addEventListener("click", () => {
+        updateOrderStatus(order.id, statusOption.value, button);
+      });
+
+      actions.appendChild(button);
+    });
+
+    card.append(
+      header,
+      itemsContainer,
+      total,
+      note,
+      actions
+    );
+
+    ordersList.appendChild(card);
+  });
+}
+
+// =====================================
+// UPDATE ORDER STATUS
+// =====================================
+
+async function updateOrderStatus(orderId, newStatus, button) {
+  const user = auth.currentUser;
+
+  if (!user) return;
+
+  button.disabled = true;
+
+  try {
+    await updateDoc(
+      doc(
+        db,
+        "restaurants",
+        user.uid,
+        "orders",
+        orderId
+      ),
+      {
+        status: newStatus,
+        updatedAt: serverTimestamp()
+      }
+    );
+
+  } catch (error) {
+    console.error("Order status error:", error);
+
+    alert("Could not update order: " + error.message);
+
+    button.disabled = false;
+  }
+}
 
 // =====================================
 // APPLICATION READY

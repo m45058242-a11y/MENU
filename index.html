@@ -151,6 +151,65 @@
     </button>
   </section>
 
+<!-- CUSTOMER ORDERING PAGE -->
+
+<section id="customerPage" hidden>
+  <header class="customer-header">
+    <div class="logo">
+      <span class="logo-icon">M</span>
+      <span>MENU</span>
+    </div>
+    <p>Digital dining made simple.</p>
+  </header>
+
+  <div class="customer-restaurant">
+    <span class="eyebrow">WELCOME</span>
+    <h1 id="customerRestaurantName">Restaurant Menu</h1>
+    <p id="customerTableName">Your table</p>
+  </div>
+
+  <div class="customer-menu-heading">
+    <h2>Food & Drinks</h2>
+    <p>Choose your favourites.</p>
+  </div>
+
+  <div id="customerFoodList" class="customer-food-list">
+    <p>Loading restaurant menu...</p>
+  </div>
+
+  <section class="customer-cart">
+    <h2>Your Order</h2>
+
+    <div id="customerCartItems">
+      <p>Your order is empty.</p>
+    </div>
+
+    <div class="customer-cart-total">
+      <strong>Total</strong>
+      <strong id="customerCartTotal">GH₵0.00</strong>
+    </div>
+
+    <label for="customerOrderNote">
+      Special instructions
+    </label>
+
+    <textarea
+      id="customerOrderNote"
+      placeholder="Example: Please make it spicy."
+    ></textarea>
+
+    <button
+      type="button"
+      id="sendCustomerOrderButton"
+      class="primary-btn"
+    >
+      Send Order
+    </button>
+
+    <p id="customerOrderMessage" role="status"></p>
+  </section>
+</section>
+
   <!-- RESTAURANT DASHBOARD -->
 
   <section id="dashboard" class="dashboard" hidden>
@@ -207,11 +266,15 @@
             <small>Add meals, prices and food pictures.</small>
           </button>
 
-          <button class="dashboard-card" type="button">
-            📦
-            <strong>Orders</strong>
-            <small>View and manage customer orders.</small>
-          </button>
+          <button
+  class="dashboard-card"
+  id="ordersManagementButton"
+  type="button"
+>
+  📦
+  <strong>Orders</strong>
+  <small>View and manage customer orders.</small>
+</button>
 
           <button
             class="dashboard-card"
@@ -224,7 +287,7 @@
           </button>
 
           <button class="dashboard-card" type="button">
-            👨‍🍳
+            👨‍🍳 
             <strong>Kitchen</strong>
             <small>Manage food preparation.</small>
           </button>
@@ -467,6 +530,34 @@
   </section>
 
 </main>
+
+
+<!-- WAITER ORDERS MANAGEMENT -->
+
+<section id="ordersManagement" hidden>
+
+  <div class="dashboard-header menu-page-header">
+    <div>
+      <span class="eyebrow">RESTAURANT SERVICE</span>
+      <h1>Customer Orders</h1>
+      <p>Receive and manage orders from your tables.</p>
+    </div>
+
+    <button class="logout-btn" onclick="showDashboard()">
+      ← Dashboard
+    </button>
+  </div>
+
+  <div class="orders-heading">
+    <h2>Incoming orders</h2>
+    <p id="ordersMessage">Waiting for customer orders...</p>
+  </div>
+
+  <div id="ordersList" class="orders-list">
+    <p>No orders yet.</p>
+  </div>
+
+</section>
 
 <!-- FOOTER -->
 
