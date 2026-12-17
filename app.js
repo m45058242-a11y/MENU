@@ -5,7 +5,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   onAuthStateChanged,
-  signOut
+  signOut,
+  signInAnonymously
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 import {
@@ -123,6 +124,8 @@ let existingPhotoPublicId = "";
 let removeExistingPhoto = false;
 
 let currentOrdersUnsubscribe = null;
+let customerOrderUnsubscribe = null;
+let currentCustomerOrderId = "";
 
 let customerRestaurantId = "";
 let customerTableId = "";
@@ -260,9 +263,27 @@ onAuthStateChanged(auth, async function(user) {
   showPage(!!user);
 
   if (isCustomerRoute) {
-    if (!window.customerMenuStarted) {
-      window.customerMenuStarted = true;
-      loadCustomerMenu();
+    try {
+      if (!user) {
+        await signInAnonymously(auth);
+        return;
+      }
+
+      if (user.isAnonymous) {
+        if (!window.customerMenuStarted) {
+          window.customerMenuStarted = true;
+          await loadCustomerMenu();
+        }
+      } else {
+        customerFoodList.textContent =
+          "Please open the customer QR menu in a separate browser session.";
+      }
+
+    } catch (error) {
+      console.error("Customer authentication error:", error);
+
+      customerFoodList.textContent =
+        "Could not start customer session: " + error.message;
     }
 
     return;
@@ -1011,37 +1032,55 @@ if (tableForm) {
     tableMessage.textContent = "Saving table...";
 
     try {
-      await addDoc(
-        collection(db, "restaurants", user.uid, "tables"),
-        {
-          name,
-          status: "available",
-          createdAt: serverTimestamp()
-        }
-      );
+  const customer = auth.currentUser;
 
-      tableMessage.textContent = "Table created successfully!";
+  if (!customer || !customer.isAnonymous) {
+    throw new Error("Customer authentication is not ready. Please refresh the page.");
+  }
 
-      tableForm.reset();
-
-      await loadTables();
-
-      setTimeout(() => {
-        tableForm.hidden = true;
-        tableMessage.textContent = "";
-      }, 1000);
-
-    } catch (error) {
-      console.error("Table saving error:", error);
-
-      tableMessage.style.color = "#c0392b";
-      tableMessage.textContent =
-        "Could not save table: " + error.message;
-
-    } finally {
-      saveButton.disabled = false;
+  const orderRef = await addDoc(
+    collection(
+      db,
+      "restaurants",
+      customerRestaurantId,
+      "orders"
+    ),
+    {
+      tableId: customerTableId,
+      tableName: customerTableNameValue,
+      customerUid: customer.uid,
+      items: orderItems,
+      total,
+      note: customerOrderNote.value.trim(),
+      status: "new",
+      createdAt: serverTimestamp()
     }
-  });
+  );
+
+  localStorage.setItem(
+    `MENU_order_${customerRestaurantId}_${customerTableId}`,
+    orderRef.id
+  );
+
+  listenForCustomerOrder(orderRef.id);
+
+  customerCart.clear();
+  customerOrderNote.value = "";
+
+  renderCustomerCart();
+
+  customerOrderMessage.textContent =
+    "Your order has been sent successfully!";
+
+  customerOrderMessage.style.color = "#173d32";
+
+} catch (error) {
+  console.error("Customer order error:", error);
+
+  customerOrderMessage.style.color = "#c0392b";
+
+  customerOrderMessage.textContent =
+    "Could not send your order: " + error.message;
 }
 
 // =====================================
@@ -1350,6 +1389,82 @@ window.deleteTable = async function(tableId, tableName) {
 };
 
 // =====================================
+// LIVE CUSTOMER ORDER STATUS
+// =====================================
+
+function stopCustomerOrderListener() {
+  if (customerOrderUnsubscribe) {
+    customerOrderUnsubscribe();
+    customerOrderUnsubscribe = null;
+  }
+}
+
+function listenForCustomerOrder(orderId) {
+  stopCustomerOrderListener();
+
+  currentCustomerOrderId = orderId;
+
+  const statusElement =
+    document.getElementById("customerLiveOrderStatus");
+
+  if (statusElement) {
+    statusElement.textContent = "Loading your order status...";
+  }
+
+  const orderRef = doc(
+    db,
+    "restaurants",
+    customerRestaurantId,
+    "orders",
+    orderId
+  );
+
+  customerOrderUnsubscribe = onSnapshot(
+    orderRef,
+    function(snapshot) {
+      if (!snapshot.exists()) {
+        if (statusElement) {
+          statusElement.textContent = "Order not found.";
+        }
+        return;
+      }
+
+      const order = snapshot.data();
+
+      if (order.customerUid !== auth.currentUser?.uid) {
+        if (statusElement) {
+          statusElement.textContent = "This order is not available.";
+        }
+        stopCustomerOrderListener();
+        return;
+      }
+
+      const statusLabels = {
+        new: "Order received — waiting for the restaurant.",
+        accepted: "Your order has been accepted!",
+        preparing: "Your food is being prepared.",
+        ready: "Your order is ready!",
+        completed: "Your order has been completed. Thank you!"
+      };
+
+      if (statusElement) {
+        statusElement.textContent =
+          statusLabels[order.status] ||
+          "Order status: " + order.status;
+      }
+    },
+    function(error) {
+      console.error("Customer order status error:", error);
+
+      if (statusElement) {
+        statusElement.textContent =
+          "Could not load order status: " + error.message;
+      }
+    }
+  );
+}
+
+// =====================================
 // CUSTOMER MENU
 // =====================================
 
@@ -1405,6 +1520,14 @@ async function loadCustomerMenu() {
 
     customerTableName.textContent =
       customerTableNameValue;
+
+    const savedOrderId = localStorage.getItem(
+  `MENU_order_${customerRestaurantId}_${customerTableId}`
+);
+
+if (savedOrderId) {
+  listenForCustomerOrder(savedOrderId);
+}
 
     // Only load food items marked available.
 
@@ -1509,11 +1632,12 @@ function addToCustomerCart(foodId, food) {
 
   } else {
     customerCart.set(foodId, {
-      foodId,
-      name: food.name || "Food item",
-      price: Number(food.price || 0),
-      quantity: 1
-    });
+  foodId,
+  name: food.name || "Food item",
+  price: Number(food.price || 0),
+  photoUrl: food.photoUrl || "",
+  quantity: 1
+});
   }
 
   customerOrderMessage.textContent = "";
@@ -1635,14 +1759,15 @@ if (sendCustomerOrderButton) {
     const orderItems = [];
 
     customerCart.forEach(item => {
-      orderItems.push({
-        foodId: item.foodId,
-        name: item.name,
-        price: item.price,
-        quantity: item.quantity,
-        subtotal: item.price * item.quantity
-      });
-    });
+  orderItems.push({
+    foodId: item.foodId,
+    name: item.name,
+    price: item.price,
+    photoUrl: item.photoUrl || "",
+    quantity: item.quantity,
+    subtotal: item.price * item.quantity
+  });
+});
 
     customerSendingOrder = true;
 
@@ -1835,23 +1960,34 @@ function renderCurrentOrders() {
     const itemsContainer = makeElement("div", "order-items");
 
     (order.items || []).forEach(item => {
-      const itemRow = makeElement("div", "order-item");
+  const itemRow = makeElement("div", "order-item");
 
-      const itemName = makeElement(
-        "span",
-        "",
-        `${item.quantity} × ${item.name}`
-      );
+  const itemDetails = makeElement("div", "order-item-details");
 
-      const itemPrice = makeElement(
-        "strong",
-        "",
-        formatMoney(item.subtotal)
-      );
+  if (item.photoUrl) {
+    const image = makeElement("img", "order-item-image");
+    image.src = item.photoUrl;
+    image.alt = item.name || "Food picture";
+    image.loading = "lazy";
+    itemDetails.appendChild(image);
+  }
 
-      itemRow.append(itemName, itemPrice);
-      itemsContainer.appendChild(itemRow);
-    });
+  const itemName = makeElement(
+    "span",
+    "order-item-name",
+    `${item.quantity} × ${item.name}`
+  );
+
+  const itemPrice = makeElement(
+    "strong",
+    "order-item-price",
+    formatMoney(item.subtotal)
+  );
+
+  itemDetails.appendChild(itemName);
+  itemRow.append(itemDetails, itemPrice);
+  itemsContainer.appendChild(itemRow);
+});
 
     const total = makeElement("div", "order-total");
 
