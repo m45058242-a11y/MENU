@@ -1032,55 +1032,38 @@ if (tableForm) {
     tableMessage.textContent = "Saving table...";
 
     try {
-  const customer = auth.currentUser;
+      await addDoc(
+        collection(db, "restaurants", user.uid, "tables"),
+        {
+          name,
+          status: "available",
+          createdAt: serverTimestamp()
+        }
+      );
 
-  if (!customer || !customer.isAnonymous) {
-    throw new Error("Customer authentication is not ready. Please refresh the page.");
-  }
+      tableMessage.style.color = "#173d32";
+      tableMessage.textContent = "Table saved successfully!";
 
-  const orderRef = await addDoc(
-    collection(
-      db,
-      "restaurants",
-      customerRestaurantId,
-      "orders"
-    ),
-    {
-      tableId: customerTableId,
-      tableName: customerTableNameValue,
-      customerUid: customer.uid,
-      items: orderItems,
-      total,
-      note: customerOrderNote.value.trim(),
-      status: "new",
-      createdAt: serverTimestamp()
+      tableForm.reset();
+
+      await loadTables();
+
+      setTimeout(() => {
+        tableForm.hidden = true;
+        tableMessage.textContent = "";
+      }, 1200);
+
+    } catch (error) {
+      console.error("Table saving error:", error);
+
+      tableMessage.style.color = "#c0392b";
+      tableMessage.textContent =
+        "Could not save table: " + error.message;
+
+    } finally {
+      saveButton.disabled = false;
     }
-  );
-
-  localStorage.setItem(
-    `MENU_order_${customerRestaurantId}_${customerTableId}`,
-    orderRef.id
-  );
-
-  listenForCustomerOrder(orderRef.id);
-
-  customerCart.clear();
-  customerOrderNote.value = "";
-
-  renderCustomerCart();
-
-  customerOrderMessage.textContent =
-    "Your order has been sent successfully!";
-
-  customerOrderMessage.style.color = "#173d32";
-
-} catch (error) {
-  console.error("Customer order error:", error);
-
-  customerOrderMessage.style.color = "#c0392b";
-
-  customerOrderMessage.textContent =
-    "Could not send your order: " + error.message;
+  });
 }
 
 // =====================================
@@ -1779,7 +1762,13 @@ if (sendCustomerOrderButton) {
       "Sending your order...";
 
     try {
-      await addDoc(
+      const customer = auth.currentUser;
+
+      if (!customer || !customer.isAnonymous) {
+        throw new Error("Customer authentication is not ready. Please refresh the page.");
+      }
+
+      const orderRef = await addDoc(
         collection(
           db,
           "restaurants",
@@ -1789,6 +1778,7 @@ if (sendCustomerOrderButton) {
         {
           tableId: customerTableId,
           tableName: customerTableNameValue,
+          customerUid: customer.uid,
           items: orderItems,
           total,
           note: customerOrderNote.value.trim(),
@@ -1796,6 +1786,13 @@ if (sendCustomerOrderButton) {
           createdAt: serverTimestamp()
         }
       );
+
+      localStorage.setItem(
+        `MENU_order_${customerRestaurantId}_${customerTableId}`,
+        orderRef.id
+      );
+
+      listenForCustomerOrder(orderRef.id);
 
       customerCart.clear();
       customerOrderNote.value = "";
