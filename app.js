@@ -49,6 +49,12 @@ const tablesManagement = document.getElementById("tablesManagement");
 const ordersManagement = document.getElementById("ordersManagement");
 const customerPage = document.getElementById("customerPage");
 
+const kitchenManagement =
+  document.getElementById("kitchenManagement");
+
+const kitchenManagementButton =
+  document.getElementById("kitchenManagementButton");
+
 const foodForm = document.getElementById("foodForm");
 const foodList = document.getElementById("foodList");
 const foodMessage = document.getElementById("foodMessage");
@@ -156,15 +162,64 @@ function formatMoney(amount) {
   return "GH₵" + Number(amount || 0).toFixed(2);
 }
 
+
 function hideRestaurantSections() {
   if (dashboardHome) dashboardHome.hidden = true;
   if (menuManagement) menuManagement.hidden = true;
   if (tablesManagement) tablesManagement.hidden = true;
   if (ordersManagement) ordersManagement.hidden = true;
+  if (kitchenManagement) kitchenManagement.hidden = true;
 
   if (foodForm) foodForm.hidden = true;
   if (tableForm) tableForm.hidden = true;
 }
+
+// =====================================
+// DASHBOARD STATISTICS
+// =====================================
+
+async function updateDashboardStats(restaurantId) {
+  try {
+    const [ordersSnapshot, menuSnapshot, tablesSnapshot] =
+      await Promise.all([
+        getDocs(collection(db, "restaurants", restaurantId, "orders")),
+        getDocs(collection(db, "restaurants", restaurantId, "menuItems")),
+        getDocs(collection(db, "restaurants", restaurantId, "tables"))
+      ]);
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    let todayOrders = 0;
+    let todaySales = 0;
+
+    ordersSnapshot.forEach(orderDoc => {
+      const order = orderDoc.data();
+      const orderDate = order.createdAt?.toDate?.();
+
+      if (orderDate && orderDate >= startOfToday) {
+        todayOrders++;
+        todaySales += Number(order.total || 0);
+      }
+    });
+
+    document.getElementById("ordersCount").textContent =
+      todayOrders;
+
+    document.getElementById("salesTotal").textContent =
+      formatMoney(todaySales);
+
+    document.getElementById("menuCount").textContent =
+      menuSnapshot.size;
+
+    document.getElementById("tablesCount").textContent =
+      tablesSnapshot.size;
+
+  } catch (error) {
+    console.error("Dashboard statistics error:", error);
+  }
+}
+
 
 // =====================================
 // AUTHENTICATION MODE
@@ -326,6 +381,7 @@ onAuthStateChanged(auth, async function(user) {
     await syncPublicRestaurant(user, restaurantData);
 
     startOrdersListener(user.uid);
+    updateDashboardStats(user.uid);
 
   } catch (error) {
     console.error("Restaurant loading error:", error);
@@ -478,6 +534,7 @@ if (ordersManagementButton) {
   });
 }
 
+
 window.showDashboard = function() {
   if (isCustomerRoute) return;
 
@@ -487,6 +544,20 @@ window.showDashboard = function() {
     dashboardHome.hidden = false;
   }
 };
+
+
+if (kitchenManagementButton) {
+  kitchenManagementButton.addEventListener("click", function() {
+    hideRestaurantSections();
+
+    if (kitchenManagement) {
+      kitchenManagement.hidden = false;
+    }
+
+    renderKitchenOrders();
+  });
+}
+
 
 // =====================================
 // FOOD PHOTO EDITOR
@@ -830,7 +901,8 @@ if (foodForm) {
       resetFoodEditor();
 
       await loadFoodItems();
-
+     updateDashboardStats(auth.currentUser.uid);
+     
       setTimeout(() => {
         foodForm.hidden = true;
         foodMessage.textContent = "";
@@ -1858,6 +1930,10 @@ function startOrdersListener(restaurantId) {
 
       renderCurrentOrders();
 
+      renderKitchenOrders();
+
+      updateDashboardStats(restaurantId);
+
       if (ordersMessage) {
         ordersMessage.textContent =
           currentOrders.length === 0
@@ -2039,6 +2115,161 @@ function renderCurrentOrders() {
     ordersList.appendChild(card);
   });
 }
+
+
+// =====================================
+// DISPLAY KITCHEN ORDERS
+// =====================================
+
+function renderKitchenOrders() {
+  const kitchenOrdersList =
+    document.getElementById("kitchenOrdersList");
+
+  if (!kitchenOrdersList) return;
+
+  const activeOrders = currentOrders.filter(order =>
+    ["new", "accepted", "preparing", "ready"].includes(order.status)
+  );
+
+  const newCount = activeOrders.filter(
+    order => order.status === "new" || order.status === "accepted"
+  ).length;
+
+  const preparingCount = activeOrders.filter(
+    order => order.status === "preparing"
+  ).length;
+
+  const readyCount = activeOrders.filter(
+    order => order.status === "ready"
+  ).length;
+
+  document.getElementById("kitchenNewCount").textContent =
+    newCount;
+
+  document.getElementById("kitchenPreparingCount").textContent =
+    preparingCount;
+
+  document.getElementById("kitchenReadyCount").textContent =
+    readyCount;
+
+  const kitchenMessage =
+    document.getElementById("kitchenMessage");
+
+  kitchenMessage.textContent =
+    activeOrders.length + " active kitchen order(s).";
+
+  kitchenOrdersList.innerHTML = "";
+
+  if (activeOrders.length === 0) {
+    kitchenOrdersList.innerHTML =
+      "<p>No active kitchen orders. New orders will appear here.</p>";
+    return;
+  }
+
+  activeOrders.forEach(order => {
+    const card = makeElement("article", "order-card");
+
+    const heading = makeElement(
+      "h3",
+      "",
+      order.tableName || "Restaurant table"
+    );
+
+    const status = makeElement(
+      "span",
+      "order-status",
+      order.status
+    );
+
+    card.append(heading, status);
+
+    (order.items || []).forEach(item => {
+      const row = makeElement("div", "order-item");
+
+      if (item.photoUrl) {
+        const image = makeElement("img", "order-item-image");
+        image.src = item.photoUrl;
+        image.alt = item.name || "Food";
+        row.appendChild(image);
+      }
+
+      const details = makeElement(
+        "div",
+        "order-item-details"
+      );
+
+      details.appendChild(
+        makeElement(
+          "strong",
+          "",
+          item.quantity + " × " + item.name
+        )
+      );
+
+      row.appendChild(details);
+      card.appendChild(row);
+    });
+
+    if (order.note) {
+      card.appendChild(
+        makeElement(
+          "p",
+          "order-note",
+          "Special instructions: " + order.note
+        )
+      );
+    }
+
+    const actions = makeElement("div", "order-actions");
+
+    if (
+      order.status === "new" ||
+      order.status === "accepted"
+    ) {
+      const prepareButton = makeElement(
+        "button",
+        "",
+        "🍳 Start Preparing"
+      );
+
+      prepareButton.type = "button";
+
+      prepareButton.addEventListener("click", () => {
+        updateOrderStatus(
+          order.id,
+          "preparing",
+          prepareButton
+        );
+      });
+
+      actions.appendChild(prepareButton);
+    }
+
+    if (order.status === "preparing") {
+      const readyButton = makeElement(
+        "button",
+        "",
+        "✅ Mark as Ready"
+      );
+
+      readyButton.type = "button";
+
+      readyButton.addEventListener("click", () => {
+        updateOrderStatus(
+          order.id,
+          "ready",
+          readyButton
+        );
+      });
+
+      actions.appendChild(readyButton);
+    }
+
+    card.appendChild(actions);
+    kitchenOrdersList.appendChild(card);
+  });
+}
+
 
 // =====================================
 // UPDATE ORDER STATUS

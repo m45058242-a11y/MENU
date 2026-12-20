@@ -293,11 +293,15 @@
             <small>Create tables and QR codes.</small>
           </button>
 
-          <button class="dashboard-card" type="button">
-            👨‍🍳 
-            <strong>Kitchen</strong>
-            <small>Manage food preparation.</small>
-          </button>
+          <button
+  class="dashboard-card"
+  id="kitchenManagementButton"
+  type="button"
+>
+  👨‍🍳
+  <strong>Kitchen</strong>
+  <small>Manage food preparation.</small>
+</button>
 
           <button class="dashboard-card" type="button">
             👥
@@ -565,6 +569,61 @@
   </div>
 
 </section>
+
+
+<!-- KITCHEN MANAGEMENT -->
+
+<section id="kitchenManagement" hidden>
+
+  <div class="dashboard-header menu-page-header">
+    <div>
+      <span class="eyebrow">FOOD PREPARATION</span>
+      <h1>Kitchen Display</h1>
+      <p>View incoming orders and manage food preparation.</p>
+    </div>
+
+    <button
+      class="logout-btn"
+      type="button"
+      onclick="showDashboard()"
+    >
+      ← Dashboard
+    </button>
+  </div>
+
+  <div class="orders-heading">
+    <h2>Kitchen orders</h2>
+    <p id="kitchenMessage">
+      Waiting for incoming orders...
+    </p>
+  </div>
+
+  <div class="kitchen-status-summary">
+    <div class="stat-card">
+      <span>📥</span>
+      <p>New orders</p>
+      <h2 id="kitchenNewCount">0</h2>
+    </div>
+
+    <div class="stat-card">
+      <span>🍳</span>
+      <p>Preparing</p>
+      <h2 id="kitchenPreparingCount">0</h2>
+    </div>
+
+    <div class="stat-card">
+      <span>✅</span>
+      <p>Ready</p>
+      <h2 id="kitchenReadyCount">0</h2>
+    </div>
+  </div>
+
+  <div id="kitchenOrdersList" class="orders-list">
+    <p>No kitchen orders yet.</p>
+  </div>
+
+</section>
+
 
 <!-- FOOTER -->
 
