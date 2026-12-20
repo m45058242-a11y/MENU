@@ -115,6 +115,26 @@ const ordersList =
 const ordersMessage =
   document.getElementById("ordersMessage");
 
+// STAFF MANAGEMENT ELEMENTS
+
+const staffManagement =
+  document.getElementById("staffManagement");
+
+const staffManagementButton =
+  document.getElementById("staffManagementButton");
+
+const addStaffButton =
+  document.getElementById("addStaffButton");
+
+const staffForm =
+  document.getElementById("staffForm");
+
+const cancelStaffButton =
+  document.getElementById("cancelStaffButton");
+
+const staffList =
+  document.getElementById("staffList");
+
 // =====================================
 // APP VARIABLES
 // =====================================
@@ -169,7 +189,7 @@ function hideRestaurantSections() {
   if (tablesManagement) tablesManagement.hidden = true;
   if (ordersManagement) ordersManagement.hidden = true;
   if (kitchenManagement) kitchenManagement.hidden = true;
-
+  if (staffManagement) staffManagement.hidden = true;
   if (foodForm) foodForm.hidden = true;
   if (tableForm) tableForm.hidden = true;
 }
@@ -558,6 +578,19 @@ if (kitchenManagementButton) {
   });
 }
 
+// STAFF MANAGEMENT NAVIGATION
+
+if (staffManagementButton) {
+  staffManagementButton.addEventListener("click", function() {
+    hideRestaurantSections();
+
+    if (staffManagement) {
+      staffManagement.hidden = false;
+    }
+
+    loadStaff();
+  });
+}
 
 // =====================================
 // FOOD PHOTO EDITOR
@@ -2270,6 +2303,160 @@ function renderKitchenOrders() {
   });
 }
 
+// =====================================
+// STAFF MANAGEMENT
+// =====================================
+
+async function loadStaff() {
+  if (!auth.currentUser || auth.currentUser.isAnonymous) return;
+  if (!staffList) return;
+
+  staffList.innerHTML = "<p>Loading staff...</p>";
+
+  try {
+    const restaurantId = auth.currentUser.uid;
+
+    const staffSnapshot = await getDocs(
+      collection(db, "restaurants", restaurantId, "staff")
+    );
+
+    staffList.innerHTML = "";
+
+    if (staffSnapshot.empty) {
+      staffList.innerHTML = "<p>No staff members added yet.</p>";
+      return;
+    }
+
+    staffSnapshot.forEach(staffDoc => {
+      const staff = staffDoc.data();
+
+      const card = makeElement("article", "order-card");
+
+      card.appendChild(
+        makeElement("h3", "", staff.name)
+      );
+
+      card.appendChild(
+        makeElement("p", "", "Role: " + staff.role)
+      );
+
+      card.appendChild(
+        makeElement("p", "", "Phone: " + (staff.phone || "Not provided"))
+      );
+
+      const deleteButton = makeElement(
+        "button",
+        "",
+        "Remove staff"
+      );
+
+      deleteButton.type = "button";
+
+      deleteButton.addEventListener("click", async function() {
+        if (!confirm("Remove this staff member?")) return;
+
+        try {
+          await deleteDoc(
+            doc(db, "restaurants", restaurantId, "staff", staffDoc.id)
+          );
+
+          loadStaff();
+        } catch (error) {
+          alert("Could not remove staff: " + error.message);
+        }
+      });
+
+      card.appendChild(deleteButton);
+      staffList.appendChild(card);
+    });
+
+  } catch (error) {
+    console.error("Staff loading error:", error);
+    staffList.innerHTML = "<p>Could not load staff members.</p>";
+  }
+}
+
+
+// OPEN STAFF FORM
+
+if (addStaffButton) {
+  addStaffButton.addEventListener("click", function() {
+    staffForm.reset();
+    staffForm.hidden = false;
+
+    document.getElementById("staffMessage").textContent = "";
+  });
+}
+
+
+// CLOSE STAFF FORM
+
+if (cancelStaffButton) {
+  cancelStaffButton.addEventListener("click", function() {
+    staffForm.reset();
+    staffForm.hidden = true;
+  });
+}
+
+
+// SAVE STAFF MEMBER
+
+if (staffForm) {
+  staffForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    if (!auth.currentUser || auth.currentUser.isAnonymous) {
+      return;
+    }
+
+    const restaurantId = auth.currentUser.uid;
+
+    const name = document.getElementById("staffName").value.trim();
+    const role = document.getElementById("staffRole").value;
+    const phone = document.getElementById("staffPhone").value.trim();
+
+    const message = document.getElementById("staffMessage");
+
+    if (!name || !role) {
+      message.textContent = "Please enter a name and choose a role.";
+      return;
+    }
+
+    const saveButton = staffForm.querySelector(
+      'button[type="submit"]'
+    );
+
+    saveButton.disabled = true;
+    message.textContent = "Saving staff member...";
+
+    try {
+      await addDoc(
+        collection(db, "restaurants", restaurantId, "staff"),
+        {
+          name: name,
+          role: role,
+          phone: phone,
+          status: "active",
+          createdAt: serverTimestamp()
+        }
+      );
+
+      message.textContent = "Staff member added successfully!";
+
+      staffForm.reset();
+      staffForm.hidden = true;
+
+      await loadStaff();
+
+    } catch (error) {
+      console.error("Staff saving error:", error);
+      message.textContent = "Could not save staff: " + error.message;
+
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+}
 
 // =====================================
 // UPDATE ORDER STATUS

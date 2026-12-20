@@ -303,11 +303,15 @@
   <small>Manage food preparation.</small>
 </button>
 
-          <button class="dashboard-card" type="button">
-            👥
-            <strong>Staff</strong>
-            <small>Manage your restaurant workers.</small>
-          </button>
+          <button
+  class="dashboard-card"
+  id="staffManagementButton"
+  type="button"
+>
+  👥
+  <strong>Staff</strong>
+  <small>Manage your restaurant workers.</small>
+</button>
 
           <button class="dashboard-card" type="button">
             📊
@@ -624,6 +628,95 @@
 
 </section>
 
+<!-- STAFF MANAGEMENT -->
+
+<section id="staffManagement" hidden>
+
+  <div class="dashboard-header menu-page-header">
+    <div>
+      <span class="eyebrow">TEAM MANAGEMENT</span>
+      <h1>Staff Management</h1>
+      <p>Add and manage your restaurant workers.</p>
+    </div>
+
+    <button
+      class="logout-btn"
+      type="button"
+      onclick="showDashboard()"
+    >
+      ← Dashboard
+    </button>
+  </div>
+
+  <div class="menu-management-actions">
+    <div>
+      <h2>Your restaurant staff</h2>
+      <p>Manage your team members and their roles.</p>
+    </div>
+
+    <button
+      class="primary-btn"
+      type="button"
+      id="addStaffButton"
+    >
+      + Add staff
+    </button>
+  </div>
+
+  <form id="staffForm" class="food-form" hidden>
+
+    <h2 id="staffFormTitle">Add a staff member</h2>
+
+    <label for="staffName">Full name</label>
+    <input
+      id="staffName"
+      type="text"
+      placeholder="Enter staff member's name"
+      maxlength="80"
+      required
+    >
+
+    <label for="staffRole">Staff role</label>
+    <select id="staffRole" required>
+      <option value="">Choose a role</option>
+      <option value="Manager">Manager</option>
+      <option value="Waiter">Waiter / Waitress</option>
+      <option value="Chef">Chef</option>
+      <option value="Cashier">Cashier</option>
+      <option value="Other">Other</option>
+    </select>
+
+    <label for="staffPhone">Phone number</label>
+    <input
+      id="staffPhone"
+      type="tel"
+      placeholder="Enter phone number"
+      maxlength="20"
+    >
+
+    <div class="food-form-actions">
+      <button type="submit" class="primary-btn">
+        Save staff member
+      </button>
+
+      <button
+        type="button"
+        class="logout-btn"
+        id="cancelStaffButton"
+      >
+        Cancel
+      </button>
+    </div>
+
+    <p id="staffMessage" role="status"></p>
+
+  </form>
+
+  <div id="staffList" class="food-list">
+    <p>Your staff members will appear here.</p>
+  </div>
+
+</section>
 
 <!-- FOOTER -->
 
