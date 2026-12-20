@@ -1533,3 +1533,144 @@ footer {
   color: #285b49;
   font-weight: 600;
 }
+
+
+/* =====================================
+   STAFF MANAGEMENT
+===================================== */
+
+#staffManagement {
+  padding: 30px 20px;
+  max-width: 1150px;
+  margin: 0 auto;
+  color: var(--green);
+}
+
+#staffManagement .menu-page-header {
+  margin-bottom: 35px;
+}
+
+#staffManagement .menu-management-actions {
+  background: #ffffff;
+  border: 1px solid #e8e6dd;
+  border-radius: 16px;
+  padding: 22px;
+  margin-bottom: 25px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+#staffManagement .menu-management-actions h2 {
+  margin: 0 0 6px;
+  color: var(--green);
+}
+
+#staffManagement .menu-management-actions p {
+  margin: 0;
+  color: #777;
+}
+
+#staffManagement .food-form {
+  background: #ffffff;
+  border: 1px solid #e8e6dd;
+  border-radius: 18px;
+  padding: 25px;
+  margin-bottom: 30px;
+  box-shadow: 0 8px 25px rgba(23, 61, 50, 0.06);
+}
+
+#staffManagement .food-form h2 {
+  margin-top: 0;
+}
+
+#staffManagement .food-form label {
+  display: block;
+  margin: 18px 0 8px;
+  font-weight: 600;
+}
+
+#staffManagement .food-form input,
+#staffManagement .food-form select {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  font-size: 16px;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+#staffManagement .food-form input:focus,
+#staffManagement .food-form select:focus {
+  outline: 2px solid var(--gold);
+  border-color: var(--green);
+}
+
+#staffManagement .food-form-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 25px;
+}
+
+#staffManagement .food-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+
+#staffManagement .order-card {
+  background: #ffffff;
+  border: 1px solid #e8e6dd;
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow: 0 6px 20px rgba(23, 61, 50, 0.05);
+}
+
+#staffManagement .order-card h3 {
+  margin: 0 0 15px;
+  color: var(--green);
+  font-size: 20px;
+}
+
+#staffManagement .order-card p {
+  color: #666;
+  margin: 9px 0;
+}
+
+#staffManagement .order-card button {
+  background: #fff0ed;
+  color: #a33427;
+  border: 1px solid #f1d0ca;
+  border-radius: 9px;
+  padding: 10px 15px;
+  margin-top: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#staffManagement .order-card button:hover {
+  background: #a33427;
+  color: #fff;
+}
+
+@media (max-width: 600px) {
+  #staffManagement {
+    padding: 20px 14px;
+  }
+
+  #staffManagement .menu-management-actions {
+    align-items: stretch;
+  }
+
+  #staffManagement .menu-management-actions .primary-btn {
+    width: 100%;
+  }
+
+  #staffManagement .food-form {
+    padding: 18px;
+  }
+}
